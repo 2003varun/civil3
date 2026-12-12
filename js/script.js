@@ -788,6 +788,15 @@
         let lastTrigger = null;
         let zoomLevel = 1;
         const zoomScale = 2;
+        let zoomOriginX = 0.5;
+        let zoomOriginY = 0.5;
+        let panX = 0;
+        let panY = 0;
+        let draggingPointerId = null;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let dragStartPanX = 0;
+        let dragStartPanY = 0;
 
         function setPageInert(isInert) {
             const targets = [
@@ -803,15 +812,73 @@
             });
         }
 
-        function setZoom(isZoomed, origin) {
+        function setZoom(isZoomed, originX, originY) {
             zoomLevel = isZoomed ? zoomScale : 1;
             if (!imgEl) return;
+            if (draggingPointerId !== null) {
+                const pointerId = draggingPointerId;
+                draggingPointerId = null;
+                imgEl.classList.remove('is-dragging');
+                if (imgEl.hasPointerCapture(pointerId)) imgEl.releasePointerCapture(pointerId);
+            }
+            zoomOriginX = isZoomed ? originX : 0.5;
+            zoomOriginY = isZoomed ? originY : 0.5;
+            panX = 0;
+            panY = 0;
             imgEl.style.setProperty('--lightbox-image-zoom', String(zoomLevel));
-            imgEl.style.transformOrigin = isZoomed && origin ? origin : 'center';
+            imgEl.style.setProperty('--lightbox-pan-x', '0px');
+            imgEl.style.setProperty('--lightbox-pan-y', '0px');
+            imgEl.style.transformOrigin = `${zoomOriginX * 100}% ${zoomOriginY * 100}%`;
             imgEl.classList.toggle('is-zoomed', isZoomed);
             imgEl.title = isZoomed
                 ? 'Double-click to return to the original size'
                 : 'Double-click to zoom in';
+        }
+
+        function constrainPan(x, y) {
+            const frame = imgEl.parentElement;
+            if (!frame) return { x: 0, y: 0 };
+            const imageRect = imgEl.getBoundingClientRect();
+            const frameRect = frame.getBoundingClientRect();
+            const width = parseFloat(getComputedStyle(imgEl).width);
+            const height = parseFloat(getComputedStyle(imgEl).height);
+            if (!width || !height) return { x: 0, y: 0 };
+
+            const layoutLeft = imageRect.left - frameRect.left - (1 - zoomLevel) * zoomOriginX * width - panX;
+            const layoutTop = imageRect.top - frameRect.top - (1 - zoomLevel) * zoomOriginY * height - panY;
+            const left = layoutLeft + (1 - zoomLevel) * zoomOriginX * width;
+            const top = layoutTop + (1 - zoomLevel) * zoomOriginY * height;
+            const right = left + zoomLevel * width;
+            const bottom = top + zoomLevel * height;
+            const minX = Math.min(0, frame.clientWidth - right);
+            const maxX = Math.max(0, -left);
+            const minY = Math.min(0, frame.clientHeight - bottom);
+            const maxY = Math.max(0, -top);
+            const safeMinX = Math.min(0, minX + 1);
+            const safeMaxX = Math.max(0, maxX - 1);
+            const safeMinY = Math.min(0, minY + 1);
+            const safeMaxY = Math.max(0, maxY - 1);
+
+            return {
+                x: Math.max(safeMinX, Math.min(safeMaxX, x)),
+                y: Math.max(safeMinY, Math.min(safeMaxY, y))
+            };
+        }
+
+        function applyPan(x, y) {
+            const position = constrainPan(x, y);
+            panX = position.x;
+            panY = position.y;
+            imgEl.style.setProperty('--lightbox-pan-x', `${panX}px`);
+            imgEl.style.setProperty('--lightbox-pan-y', `${panY}px`);
+        }
+
+        function finishPan(event) {
+            if (draggingPointerId !== event.pointerId) return;
+            const pointerId = draggingPointerId;
+            draggingPointerId = null;
+            imgEl.classList.remove('is-dragging');
+            if (imgEl.hasPointerCapture(pointerId)) imgEl.releasePointerCapture(pointerId);
         }
 
         function renderSlide() {
@@ -895,6 +962,28 @@
         if (prevBtn) prevBtn.addEventListener('click', () => stepSlide(-1));
         if (nextBtn) nextBtn.addEventListener('click', () => stepSlide(1));
         if (imgEl) {
+            imgEl.addEventListener('dragstart', (event) => event.preventDefault());
+            imgEl.addEventListener('pointerdown', (event) => {
+                if (zoomLevel <= 1 || event.button !== 0 || event.isPrimary === false) return;
+                draggingPointerId = event.pointerId;
+                dragStartX = event.clientX;
+                dragStartY = event.clientY;
+                dragStartPanX = panX;
+                dragStartPanY = panY;
+                imgEl.classList.add('is-dragging');
+                imgEl.setPointerCapture(event.pointerId);
+            });
+            imgEl.addEventListener('pointermove', (event) => {
+                if (draggingPointerId !== event.pointerId) return;
+                event.preventDefault();
+                applyPan(
+                    dragStartPanX + event.clientX - dragStartX,
+                    dragStartPanY + event.clientY - dragStartY
+                );
+            });
+            imgEl.addEventListener('pointerup', finishPan);
+            imgEl.addEventListener('pointercancel', finishPan);
+            imgEl.addEventListener('lostpointercapture', finishPan);
             imgEl.addEventListener('dblclick', (event) => {
                 event.preventDefault();
                 if (zoomLevel > 1) {
@@ -905,7 +994,7 @@
                 const bounds = imgEl.getBoundingClientRect();
                 const x = Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100));
                 const y = Math.max(0, Math.min(100, ((event.clientY - bounds.top) / bounds.height) * 100));
-                setZoom(true, `${x}% ${y}%`);
+                setZoom(true, x / 100, y / 100);
             });
         }
 
