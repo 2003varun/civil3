@@ -786,6 +786,8 @@
         let activeIndex = 0;
         let activeCategory = '';
         let lastTrigger = null;
+        let zoomLevel = 1;
+        const zoomScale = 2;
 
         function setPageInert(isInert) {
             const targets = [
@@ -801,9 +803,21 @@
             });
         }
 
+        function setZoom(isZoomed, origin) {
+            zoomLevel = isZoomed ? zoomScale : 1;
+            if (!imgEl) return;
+            imgEl.style.setProperty('--lightbox-image-zoom', String(zoomLevel));
+            imgEl.style.transformOrigin = isZoomed && origin ? origin : 'center';
+            imgEl.classList.toggle('is-zoomed', isZoomed);
+            imgEl.title = isZoomed
+                ? 'Double-click to return to the original size'
+                : 'Double-click to zoom in';
+        }
+
         function renderSlide() {
             const current = activeItems[activeIndex];
             if (!current || !imgEl) return;
+            setZoom(false);
             imgEl.src = current.src;
             imgEl.alt = current.alt;
             if (captionEl) captionEl.textContent = current.description;
@@ -880,6 +894,20 @@
         if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
         if (prevBtn) prevBtn.addEventListener('click', () => stepSlide(-1));
         if (nextBtn) nextBtn.addEventListener('click', () => stepSlide(1));
+        if (imgEl) {
+            imgEl.addEventListener('dblclick', (event) => {
+                event.preventDefault();
+                if (zoomLevel > 1) {
+                    setZoom(false);
+                    return;
+                }
+
+                const bounds = imgEl.getBoundingClientRect();
+                const x = Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100));
+                const y = Math.max(0, Math.min(100, ((event.clientY - bounds.top) / bounds.height) * 100));
+                setZoom(true, `${x}% ${y}%`);
+            });
+        }
 
         lightbox.addEventListener('click', (event) => {
             if (event.target === lightbox) closeLightbox();
