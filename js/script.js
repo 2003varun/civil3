@@ -788,6 +788,8 @@
         let lastTrigger = null;
         let zoomLevel = 1;
         const zoomScale = 2;
+        const zoomMin = 1;
+        const zoomMax = 4;
         let zoomOriginX = 0.5;
         let zoomOriginY = 0.5;
         let panX = 0;
@@ -839,6 +841,33 @@
         function constrainPan(x, y) {
             const frame = imgEl.parentElement;
             if (!frame) return { x: 0, y: 0 };
+            if (zoomLevel <= 1) return { x: 0, y: 0 };
+
+            if (zoomOriginX === 0.5 && zoomOriginY === 0.5) {
+                const frameRect = frame.getBoundingClientRect();
+                const width = parseFloat(getComputedStyle(imgEl).width);
+                const height = parseFloat(getComputedStyle(imgEl).height);
+                if (!width || !height) return { x: 0, y: 0 };
+
+                const frameCenterX = frameRect.left + frameRect.width / 2;
+                const frameCenterY = frameRect.top + frameRect.height / 2;
+                const scaledWidth = width * zoomLevel;
+                const scaledHeight = height * zoomLevel;
+                const minX = frameRect.right - frameCenterX - scaledWidth / 2;
+                const maxX = frameRect.left - frameCenterX + scaledWidth / 2;
+                const minY = frameRect.bottom - frameCenterY - scaledHeight / 2;
+                const maxY = frameRect.top - frameCenterY + scaledHeight / 2;
+
+                return {
+                    x: scaledWidth <= frameRect.width
+                        ? 0
+                        : Math.max(Math.min(minX, maxX), Math.min(Math.max(minX, maxX), x)),
+                    y: scaledHeight <= frameRect.height
+                        ? 0
+                        : Math.max(Math.min(minY, maxY), Math.min(Math.max(minY, maxY), y))
+                };
+            }
+
             const imageRect = imgEl.getBoundingClientRect();
             const frameRect = frame.getBoundingClientRect();
             const width = parseFloat(getComputedStyle(imgEl).width);
@@ -872,6 +901,43 @@
             panY = position.y;
             imgEl.style.setProperty('--lightbox-pan-x', `${panX}px`);
             imgEl.style.setProperty('--lightbox-pan-y', `${panY}px`);
+        }
+
+        function applyWheelZoom(targetZoom, clientX, clientY) {
+            const nextZoom = Math.max(zoomMin, Math.min(zoomMax, targetZoom));
+
+            if (nextZoom <= zoomMin) {
+                setZoom(false);
+                return;
+            }
+
+            const frame = imgEl.parentElement;
+            if (!frame) return;
+
+            const frameRect = frame.getBoundingClientRect();
+            const currentCenterX = frameRect.left + frameRect.width / 2 + panX;
+            const currentCenterY = frameRect.top + frameRect.height / 2 + panY;
+            const contentX = (clientX - currentCenterX) / zoomLevel;
+            const contentY = (clientY - currentCenterY) / zoomLevel;
+
+            if (draggingPointerId !== null) {
+                const pointerId = draggingPointerId;
+                draggingPointerId = null;
+                imgEl.classList.remove('is-dragging');
+                if (imgEl.hasPointerCapture(pointerId)) imgEl.releasePointerCapture(pointerId);
+            }
+
+            zoomLevel = nextZoom;
+            zoomOriginX = 0.5;
+            zoomOriginY = 0.5;
+            imgEl.style.transformOrigin = '50% 50%';
+            imgEl.style.setProperty('--lightbox-image-zoom', String(zoomLevel));
+            imgEl.classList.add('is-zoomed');
+            imgEl.title = 'Scroll to adjust zoom; click to return to the original size';
+
+            const nextPanX = clientX - currentCenterX - contentX * zoomLevel;
+            const nextPanY = clientY - currentCenterY - contentY * zoomLevel;
+            applyPan(nextPanX, nextPanY);
         }
 
         function positionLightboxNavigation() {
@@ -1015,6 +1081,20 @@
             imgEl.addEventListener('pointerup', finishPan);
             imgEl.addEventListener('pointercancel', finishPan);
             imgEl.addEventListener('lostpointercapture', finishPan);
+            imgEl.addEventListener('wheel', (event) => {
+                if (lightbox.hidden) return;
+                event.preventDefault();
+                event.stopPropagation();
+
+                const delta = event.deltaMode === 1
+                    ? event.deltaY * 16
+                    : event.deltaMode === 2
+                        ? event.deltaY * imgEl.clientHeight
+                        : event.deltaY;
+                const normalizedDelta = Math.max(-100, Math.min(100, delta));
+                const targetZoom = zoomLevel * Math.exp(-normalizedDelta * 0.0015);
+                applyWheelZoom(targetZoom, event.clientX, event.clientY);
+            }, { passive: false });
             imgEl.addEventListener('click', (event) => {
                 event.preventDefault();
                 if (dragOccurred) {
