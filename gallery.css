@@ -1,5 +1,5 @@
 #main-content .gallery-layout {
-    --gallery-active-color: #FF7900;
+    --gallery-active-color: #ff8a3d;
     display: block;
     width: calc(100% - 62px);
     max-width: var(--container-max);
