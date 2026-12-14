@@ -234,9 +234,9 @@
 
 .gallery-slider-button {
     display: inline-flex;
-    width: clamp(20px, calc(1.30vw + 8px), 34px);
-    height: 52px;
-    flex: 0 0 clamp(20px, calc(1.30vw + 8px), 34px);
+    width: clamp(25px, calc(1.35vw + 10px), 38px);
+    height: 55px;
+    flex: 0 0 clamp(25px, calc(1.35vw + 10px), 38px);
     align-items: center;
     justify-content: center;
     padding: 0;
@@ -250,10 +250,9 @@
     transition: color var(--transition-base), opacity var(--transition-base);
 }
 
-
 .gallery-slider-button svg {
-    width: 20px;
-    height: 22px;
+    width: 28px;
+    height: 27px;
     transition: transform 140ms ease, opacity 140ms ease;
 }
 
@@ -269,6 +268,16 @@
 .gallery-slider-button:disabled {
     opacity: 0.3;
     cursor: not-allowed;
+}
+
+.gallery-slider-button:first-child {
+    position: relative;
+    left: -4px;
+}
+
+.gallery-slider-button:last-child {
+    position: relative;
+    right: -4px;
 }
 
 #gallery-panels .gallery-card-caption {
