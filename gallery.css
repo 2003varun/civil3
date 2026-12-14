@@ -234,9 +234,9 @@
 
 .gallery-slider-button {
     display: inline-flex;
-    width: clamp(18px, calc(1.25vw + 4px), 24px);
+    width: clamp(20px, calc(1.30vw + 8px), 34px);
     height: 52px;
-    flex: 0 0 clamp(18px, calc(1.25vw + 4px), 24px);
+    flex: 0 0 clamp(20px, calc(1.30vw + 8px), 34px);
     align-items: center;
     justify-content: center;
     padding: 0;
